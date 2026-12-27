@@ -1,4 +1,4 @@
-# Trail Ledger
+# Kilometre Zero
 
 A personal training site built from my Coros watch. Every 12 hours a GitHub Action pulls new activities from Intervals.icu, works out PBs and training trends, and redeploys the site on GitHub Pages.
 
