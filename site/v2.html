@@ -170,6 +170,31 @@ footer a{color:inherit}
   @keyframes draw{to{stroke-dashoffset:0}}
 }
 
+/* ---------- last 5 + current form ---------- */
+.sub{display:flex;align-items:baseline;gap:12px;margin:0 0 12px}
+.sub .kicker{color:var(--accent)}
+.last5{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}
+.act{background:var(--paper);border-radius:16px;padding:14px 16px 16px;position:relative;overflow:hidden;min-width:0}
+.act::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--c)}
+.act .tag{font-family:var(--mono);font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--c)}
+.act .nm{font-size:13px;color:var(--muted);margin:4px 0 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;position:relative}
+.act .v{font-family:var(--display);font-weight:800;font-size:34px;line-height:1;letter-spacing:-.02em;position:relative}
+.act .v .u{font-size:13px;font-weight:600;color:var(--muted);margin-left:3px;letter-spacing:0}
+.act .ln{font-size:12.5px;color:var(--muted);margin-top:8px;line-height:1.55;position:relative}
+.act .ln b{color:var(--ink);font-weight:600}
+.act svg.ghost{position:absolute;right:-6px;bottom:-6px;width:84px;height:84px;opacity:.22;pointer-events:none}
+.cform{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.fcard{background:var(--paper);border-radius:16px;padding:16px 20px 18px;position:relative;overflow:hidden}
+.fcard::before{content:"";position:absolute;left:0;right:0;top:0;height:4px;background:var(--c)}
+.fcard .kicker{color:var(--c)}
+.fcard .v{font-family:var(--display);font-weight:800;font-size:clamp(36px,4vw,50px);line-height:1;letter-spacing:-.02em;margin:10px 0 8px}
+.fcard .v .u{font-size:14px;font-weight:600;color:var(--muted);margin-left:4px;letter-spacing:0}
+.fcard .ln{font-size:13px;color:var(--muted);line-height:1.6}
+.fcard .ln b{color:var(--ink);font-weight:600}
+.fcard.stale .v{color:var(--muted)}
+.up{color:var(--go)} .dn{color:var(--stop)} .flat{color:var(--muted)}
+@media (max-width:900px){.last5{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:4px}.act{flex:0 0 62%;scroll-snap-align:start}.cform{grid-template-columns:1fr}}
+html.poster .last5wrap,html.poster .cformwrap{display:none}
 /* ---------- poster mode (poster.html): a fixed 1080 x 1920 portrait canvas for a framed screen ----------
    No scrolling, no buttons. The canvas scales to fit whatever screen it is on. */
 html.poster,html.poster body{height:100%;overflow:hidden;cursor:none}
@@ -277,7 +302,17 @@ function render(){
     </div>
   </section>
 
+  ${(d.recent||[]).length?`<section class="last5wrap" aria-label="Last 5 activities">
+    <div class="sub"><span class="kicker">Last ${d.recent.length}</span></div>
+    <div class="last5">${d.recent.map(actCard).join("")}</div>
+  </section>`:""}
+
   <section class="today" aria-label="Today">${dialCard(d.fitness)}${focusCard(d.focus,d.fitness)}<div class="tcard" id="wx">${d.weather?'<span class="kicker">Weather</span><span class="vitals">Loading…</span>':""}</div></section>
+
+  ${d.current_form?`<section class="cformwrap" aria-label="Current form by sport">
+    <div class="sub"><span class="kicker">Current form</span></div>
+    <div class="cform">${formCards(d.current_form)}</div>
+  </section>`:""}
 
   ${goals.length?`<section>
     <div class="chapter"><span class="no">01</span><h2>Race bibs</h2></div>
@@ -328,6 +363,69 @@ function dayOfYear(n){return Math.floor((n-new Date(n.getFullYear(),0,0))/864e5)
 
 /* ---------- form dial ---------- */
 const ZONES=[[-45,-30,"var(--stop)","High risk"],[-30,-10,"var(--go)","Optimal"],[-10,5,"var(--muted)","Neutral"],[5,25,"var(--ride)","Fresh"],[25,40,"var(--warn)","Transition"]];
+function paceKm(s){return s?`${Math.floor(s/60)}:${String(Math.round(s%60)).padStart(2,"0")}`:"–"}
+function trend(now,prev,lowerIsBetter,fmt,unit){
+  if(now==null||prev==null) return "";
+  const diff=now-prev, better=lowerIsBetter?diff<0:diff>0;
+  if(Math.abs(diff)<(lowerIsBetter?2:1)) return `<span class="flat">● steady</span>`;
+  return `<span class="${better?"up":"dn"}">${better?"▲":"▼"} ${fmt(Math.abs(diff))}${unit} ${lowerIsBetter?(better?"faster":"slower"):(better?"up":"down")}</span>`;
+}
+function actCard(a){
+  const km=(a.dist_m||0)/1000, s=a.moving_s||0, day=dfmt(a.start,{weekday:"short",month:"short",day:"numeric"});
+  const hr=a.hr?`${Math.round(a.hr)} bpm`:"";
+  const up=`${nf.format(Math.round(a.elev_m||0))} m up`;
+  let tag, c, v, l1, l2;
+  if(a.cat==="run"){
+    c="var(--run)"; tag=a.trail?"Trail run":"Run";
+    v=`${km.toFixed(km<10?2:1)}<span class="u">km</span>`;
+    l1=`${hms(s)} · ${paceKm(s/km)} /km`;
+    l2=a.trail?`<b>${up}</b>${hr?" · "+hr:""}`:[up,hr].filter(Boolean).join(" · ");
+  }else if(a.cat==="ride"){
+    c="var(--ride)"; tag=a.virtual?"Zwift":"Ride";
+    v=`${km.toFixed(km<10?2:1)}<span class="u">km</span>`;
+    l1=`${hms(s)} · ${(km/(s/3600)).toFixed(1)} km/h`;
+    l2=a.virtual?[a.watts?`<b>${Math.round(a.watts)} W</b>`:"",hr].filter(Boolean).join(" · "):[up,a.watts?`${Math.round(a.watts)} W`:"",hr].filter(Boolean).join(" · ");
+  }else if(a.cat==="swim"){
+    c="var(--swim)"; tag=a.open_water?"Open water":"Pool swim";
+    v=`${nf.format(Math.round(a.dist_m))}<span class="u">m</span>`;
+    l1=`${hms(s)} · ${paceKm(s/a.dist_m*100)} /100 m`;
+    l2=[a.open_water?"Open water":"Pool",hr].filter(Boolean).join(" · ");
+  }else{
+    c="var(--other)"; tag=a.type||"Activity";
+    v=`${hms(s)}`;
+    l1=(a.type||"Activity").replace(/([a-z])([A-Z])/g,"$1 $2");
+    l2=hr;
+  }
+  let ghost="";
+  if(a.route&&a.route.length){
+    const pts=a.route.flatMap(decode); if(pts.length>1){
+      const la=pts.map(p=>p[0]),lo=pts.map(p=>p[1]),k=Math.cos(la[0]*Math.PI/180);
+      const x0=Math.min(...lo),x1=Math.max(...lo),y0=Math.min(...la),y1=Math.max(...la),sc=88/Math.max((x1-x0)*k,y1-y0,1e-6);
+      const ox=(100-(x1-x0)*k*sc)/2, oy=(100-(y1-y0)*sc)/2;
+      const dd=a.route.map(r=>decode(r).map((p,i)=>`${i?"L":"M"}${(ox+(p[1]-x0)*k*sc).toFixed(1)} ${(oy+(y1-p[0])*sc).toFixed(1)}`).join("")).join("");
+      ghost=`<svg class="ghost" viewBox="0 0 100 100" aria-hidden="true"><path d="${dd}" fill="none" stroke="${c}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+    }
+  }
+  return `<div class="act" style="--c:${c}" title="${esc(a.name)}">${ghost}<span class="tag">${esc(tag)} · ${day}</span><div class="nm">${esc(a.name)}</div><div class="v num">${v}</div><div class="ln num">${l1}${l2?"<br>"+l2:""}</div></div>`;
+}
+function formCards(f){
+  const r=f.run||{}, b=f.ride||{}, w=f.swim||{};
+  const mmss=x=>paceKm(x);
+  const run=r.best5k_s?`<div class="fcard" style="--c:var(--run)"><span class="kicker">Run · 5K level</span>
+      <div class="v num">${hms(r.best5k_s)}</div>
+      <div class="ln">${trend(r.best5k_s,r.best5k_prev_s,true,mmss,"")?trend(r.best5k_s,r.best5k_prev_s,true,mmss,"")+" vs the 60 days before":"Fastest 5K inside a run, last 60 days"}${r.easy_pace_s?`<br>Easy pace near 140 bpm: <b>${paceKm(r.easy_pace_s)} /km</b>${trend(r.easy_pace_s,r.easy_pace_prev_s,true,mmss,"")?" · "+trend(r.easy_pace_s,r.easy_pace_prev_s,true,mmss,"")+" vs last month":""}`:""}<br><b>${r.runs_28d}</b> runs · <b>${r.km_28d} km</b> in 4 weeks</div></div>`
+    :`<div class="fcard stale" style="--c:var(--run)"><span class="kicker">Run · 5K level</span><div class="v num">–</div><div class="ln">No 5K-plus run in the last 60 days<br><b>${r.runs_28d||0}</b> runs · <b>${r.km_28d||0} km</b> in 4 weeks</div></div>`;
+  const ride=b.eftp?`<div class="fcard" style="--c:var(--ride)"><span class="kicker">Bike · estimated FTP</span>
+      <div class="v num">${b.eftp}<span class="u">W</span></div>
+      <div class="ln">${trend(b.eftp,b.eftp_prev,false,x=>Math.round(x)," W")||"95% of your best 20 min, last 90 days"}${trend(b.eftp,b.eftp_prev,false,x=>x,"")?" vs the 90 days before":""}<br>${[b.wkg?`<b>${b.wkg.toFixed(1)} W/kg</b>`:"",b.zwift_cat?`Zwift Cat <b>${esc(b.zwift_cat)}</b>`:""].filter(Boolean).join(" · ")}${b.wkg||b.zwift_cat?"<br>":""}<b>${b.rides_28d}</b> rides · <b>${b.hours_28d} h</b> in 4 weeks</div></div>`
+    :`<div class="fcard stale" style="--c:var(--ride)"><span class="kicker">Bike · estimated FTP</span><div class="v num">–</div><div class="ln">No power data in the last 90 days<br><b>${b.rides_28d||0}</b> rides in 4 weeks</div></div>`;
+  const old=w.last_date&&(new Date()-new Date(w.last_date+"T12:00"))/864e5>60;
+  const swim=w.pace100_s?`<div class="fcard${old?" stale":""}" style="--c:var(--swim)"><span class="kicker">Swim · last ${w.n} pace</span>
+      <div class="v num">${paceKm(w.pace100_s)}<span class="u">/100 m</span></div>
+      <div class="ln">${trend(w.pace100_s,w.pace100_prev_s,true,mmss,"")?trend(w.pace100_s,w.pace100_prev_s,true,mmss,"")+" vs the 3 before":""}${w.open_water?`${w.pace100_prev_s?"<br>":""}${w.open_water} of ${w.n} in open water`:""}<br>Last swim <b>${dfmt(w.last_date,{month:"short",day:"numeric",year:"numeric"})}</b> · <b>${w.swims_28d}</b> in 4 weeks</div></div>`
+    :`<div class="fcard stale" style="--c:var(--swim)"><span class="kicker">Swim · pace</span><div class="v num">–</div><div class="ln">No swims logged yet</div></div>`;
+  return run+ride+swim;
+}
 function dialCard(f){
   if(!f) return "<div></div>";
   const lo=-45,hi=40,cx=80,cy=78,r=62,ang=v=>Math.PI*(1-(Math.max(lo,Math.min(hi,v))-lo)/(hi-lo));

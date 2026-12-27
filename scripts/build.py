@@ -92,6 +92,59 @@ def compute_power(acts, tracks, today, cfg):
             "zwift_cat": zw.get("category")}
 
 
+def compute_current_form(acts, tracks, today, power):
+    """How fit each sport is right now, with a comparison against the window before it."""
+    def days_ago(a):
+        return (today - parse_start(a).date()).days
+
+    def window(cat, lo, hi):
+        return [a for a in acts if a["cat"] == cat and lo <= days_ago(a) < hi]
+
+    # Run: fastest 5K inside any run of the last 60 days, and easy pace on runs averaging 135-145 bpm
+    def best5k(pool):
+        ts = [tracks.get(a["id"], {}).get("efforts", {}).get("5K") for a in pool]
+        ts = [x for x in ts if x]
+        return min(ts) if ts else None
+
+    def easy_pace(pool):
+        pool = [a for a in pool if a.get("hr") and 135 <= a["hr"] <= 145 and a["dist_m"] > 2000]
+        dist = sum(a["dist_m"] for a in pool)
+        return (round(sum(a["moving_s"] for a in pool) / dist * 1000), len(pool)) if dist else (None, 0)
+
+    runs60 = window("run", 0, 60)
+    ep, ep_n = easy_pace(window("run", 0, 30))
+    ep_prev, _ = easy_pace(window("run", 30, 60))
+    run = {"best5k_s": best5k(runs60), "best5k_prev_s": best5k(window("run", 60, 120)),
+           "easy_pace_s": ep, "easy_pace_prev_s": ep_prev, "easy_runs": ep_n,
+           "runs_28d": len(window("run", 0, 28)),
+           "km_28d": round(sum(a["dist_m"] for a in window("run", 0, 28)) / 1000)}
+
+    # Bike: estimated FTP now (best 20 min of the last 90 days x 0.95) against the 90 days before that
+    def eftp(lo, hi):
+        ws = [tracks.get(a["id"], {}).get("power", {}).get("20 min") for a in window("ride", lo, hi)]
+        ws = [w for w in ws if w]
+        return round(max(ws) * 0.95) if ws else None
+
+    bike = {"eftp": (power or {}).get("eftp") or eftp(0, 90), "eftp_prev": eftp(90, 180),
+            "wkg": (power or {}).get("wkg"), "zwift_cat": (power or {}).get("zwift_cat"),
+            "rides_28d": len(window("ride", 0, 28)),
+            "hours_28d": round(sum(a["moving_s"] for a in window("ride", 0, 28)) / 3600, 1)}
+
+    # Swim: pace per 100 m over the last 3 swims against the 3 before
+    swims = [a for a in acts if a["cat"] == "swim" and a["dist_m"] > 100 and a["moving_s"]]
+
+    def pace100(pool):
+        d = sum(a["dist_m"] for a in pool)
+        return round(sum(a["moving_s"] for a in pool) / d * 100) if d else None
+
+    last3, prev3 = swims[-3:], swims[-6:-3]
+    swim = {"pace100_s": pace100(last3), "pace100_prev_s": pace100(prev3) if len(prev3) == 3 else None,
+            "n": len(last3), "last_date": swims[-1]["start"][:10] if swims else None,
+            "open_water": sum(1 for a in last3 if "open" in (a.get("type") or "").lower()),
+            "swims_28d": len(window("swim", 0, 28))}
+    return {"run": run, "ride": bike, "swim": swim}
+
+
 def drop_duplicates(acts):
     """The same workout can reach Intervals.icu twice (e.g. Zwift directly and again via Garmin).
     Treat two activities as one if they're the same sport, start within 3 minutes of each other
@@ -500,11 +553,18 @@ def main():
                 "count": len(acts),
                 "since": acts[0]["start"][:4] if acts else None}
 
-    # ---- recent activities
+    # ---- last 5: anything over 5 minutes, newest first, with what each sport's card needs
     recent = []
-    for a in reversed(acts[-6:]):
-        recent.append({k: a[k] for k in ("name", "type", "cat", "start", "dist_m", "moving_s", "elev_m", "hr")}
-                      | {"route": public_route(a["id"], 25)})
+    for a in reversed([a for a in acts if (a.get("moving_s") or 0) >= 300][-5:]):
+        t = (a.get("type") or "").lower()
+        km = (a["dist_m"] or 0) / 1000
+        recent.append({k: a.get(k) for k in ("name", "type", "cat", "start", "dist_m", "moving_s", "elev_m", "hr", "watts")}
+                      | {"virtual": "virtual" in t,
+                         "trail": a["cat"] == "run" and ("trail" in t or (km > 1 and (a["elev_m"] or 0) / km > 25)),
+                         "open_water": a["cat"] == "swim" and "open" in t,
+                         "route": public_route(a["id"], 25)})
+
+    current_form = compute_current_form(acts, tracks, today, power)
 
     stats = {
         "generated": dt.datetime.now(tz).isoformat(timespec="minutes"),
@@ -527,6 +587,7 @@ def main():
         "focus": focus,
         "weather": cfg.get("weather"),
         "recent": recent,
+        "current_form": current_form,
         "heat": {"center": center, "radius_km": radius_km, "label": map_cfg.get("label"), "routes": heat},
         "count_all": len(acts),
         "year_days": year_days,
