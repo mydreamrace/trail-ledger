@@ -250,7 +250,7 @@ function vitals(f,p){
     return `<span class="${cls}">${nf.format(Math.abs(Math.round(x.change*10)/10))}${unit} ${up?"higher":"lower"}</span> than a month ago`};
   const cell=(lab,v,u,note,empty)=>`<div class="${empty?"empty":""}"><div class="lab">${lab}</div><div class="v num">${v}${u?`<small>${u}</small>`:""}</div><div class="n">${note}</div></div>`;
   return `<div class="vitals">${[
-    h.vo2max?cell("VO2 max",Math.round(h.vo2max.value),"",ch(h.vo2max,"",true)):cell("VO2 max","–","","not coming through from Coros yet",true),
+    h.vo2max?cell("VO2 max",Math.round(h.vo2max.value),"",ch(h.vo2max,"",true)):cell("VO2 max","–","","no reading from Coros yet",true),
     h.rhr?cell("Resting HR",Math.round(h.rhr.value),"bpm",ch(h.rhr,"",false)):cell("Resting HR","–","","no reading yet",true),
     h.hrv?cell("HRV",Math.round(h.hrv.value),"ms",ch(h.hrv,"",true)):cell("HRV","–","","no reading yet",true),
     p&&p.eftp?cell("Est. FTP",p.eftp,"W",[p.wkg?`${p.wkg.toFixed(1)} W/kg`:"",p.zwift_cat?`Zwift Cat ${esc(p.zwift_cat)}`:""].filter(Boolean).join(" · ")||"best 20 min × 95%"):cell("Est. FTP","–","","no power data yet",true),

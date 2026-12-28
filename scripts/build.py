@@ -275,6 +275,16 @@ def compute_fitness(acts, today):
             older = [v for d, v in vals if d <= month_ago]
             health[key] = {"value": round(latest, 1), "date": vals[-1][0],
                            "change": round(latest - older[-1], 1) if older else None}
+    # Coros keeps VO2 max to itself, so a weekly check copies it from Training Hub into history/vo2max.json
+    vpath = ROOT / "history" / "vo2max.json"
+    if "vo2max" not in health and vpath.exists():
+        vals = sorted((r["date"], r["vo2max"]) for r in json.loads(vpath.read_text())["readings"]
+                      if r.get("vo2max") and r["date"] <= today.isoformat())
+        if vals:
+            month_ago = (today - dt.timedelta(days=30)).isoformat()
+            older = [v for d, v in vals if d <= month_ago]
+            health["vo2max"] = {"value": vals[-1][1], "date": vals[-1][0],
+                                "change": vals[-1][1] - older[-1] if older else None}
     return {"ctl": round(ctl), "atl": round(atl), "form": round(form), "zone": zone[1], "zone_note": zone[2],
             "ramp": round(ramp, 1) if ramp is not None else None, "trend": trend, "source": source,
             "health": health}
