@@ -52,6 +52,9 @@ def load_privacy():
     return zones
 
 
+STRAVA_NAMES = {}  # Intervals id -> the name you gave it on Strava (watch names like "Morning Run" are dull)
+
+
 def load_history(acts):
     """Older activities from a one-time Strava import (history/strava.json, see scripts/strava_import.py).
 
@@ -84,6 +87,8 @@ def load_history(acts):
             used.add(a["id"])
             if h.get("efforts"):
                 extra[a["id"]] = h["efforts"]
+            if h.get("name"):
+                STRAVA_NAMES[a["id"]] = h["name"]
             continue
         older.append({"id": f"strava-{i}", "name": h.get("name") or "", "type": h["type"], "cat": h["cat"],
                       "start": h["date"] + "T12:00:00", "dist_m": h["dist_m"], "moving_s": h["moving_s"],
@@ -445,7 +450,7 @@ def main():
 
     # ---- personal bests
     def pb_entry(label, value, a, unit):
-        return {"label": label, "value": value, "unit": unit, "name": a["name"],
+        return {"label": label, "value": value, "unit": unit, "name": STRAVA_NAMES.get(a["id"], a["name"]),
                 "date": a["start"][:10], "new": parse_start(a).year == year}
 
     def compute_pbs(pool):
