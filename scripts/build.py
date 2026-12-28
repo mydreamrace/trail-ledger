@@ -547,6 +547,16 @@ def main():
         if segs:
             shapes.append({"c": a["cat"], "n": a["name"], "d": a["start"][:10], "km": round(a["dist_m"] / 1000, 1), "p": segs})
 
+    by_year = {}
+    for a in acts:
+        y = by_year.setdefault(a["start"][:4], {})
+        c = y.setdefault(a["cat"], {"n": 0, "km": 0.0})
+        c["n"] += 1
+        c["km"] += a["dist_m"] / 1000
+    for y in by_year.values():
+        for c in y.values():
+            c["km"] = round(c["km"])
+
     lifetime = {"km": round(sum(a["dist_m"] for a in acts) / 1000),
                 "elev_m": round(sum(a["elev_m"] for a in acts)),
                 "hours": round(sum(a["moving_s"] for a in acts) / 3600),
@@ -593,6 +603,7 @@ def main():
         "year_days": year_days,
         "shapes": shapes,
         "lifetime": lifetime,
+        "by_year": by_year,
     }
 
     if OUT.exists():
