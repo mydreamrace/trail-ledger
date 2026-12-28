@@ -601,9 +601,9 @@ def main():
     (OUT / "data/stats.json").write_text(json.dumps(stats, separators=(",", ":")))
 
     # site/*.html are page fragments (head bits, then <!--body-->, then content).
-    # v2.html is the only page. It is published three times: the main page, the old v2 link, and the
-    # framed-screen poster (the page switches to its fixed portrait layout when the file is named poster.html).
-    for src, dst in (("v2.html", "index.html"), ("v2.html", "v2.html"), ("v2.html", "poster.html")):
+    # main.html is the site (also served at the old v2 link). poster.html is the black framed-screen view,
+    # which switches to its fixed portrait layout because of its file name.
+    for src, dst in (("main.html", "index.html"), ("main.html", "v2.html"), ("poster.html", "poster.html")):
         frag_path = ROOT / "site" / src
         if not frag_path.exists():
             continue

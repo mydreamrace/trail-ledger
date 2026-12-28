@@ -8,7 +8,7 @@ Coros watch → Intervals.icu → GitHub Action (every 12 h) → GitHub Pages
 
 ## What's on the page
 
-One page, `site/v2.html`, published as `index.html` (the main page) and `poster.html`.
+One page, `site/main.html`, published as `index.html` (the main page) and `poster.html`.
 
 - 2026 season totals and a heatmap of every run and ride this year
 - Form today, training focus, resting HR, HRV, sleep and local weather
@@ -95,6 +95,6 @@ With real data, set `INTERVALS_API_KEY` and `INTERVALS_ATHLETE_ID`, run `python 
 | `scripts/build.py` | turns the cache into `public/data/stats.json` and the published pages |
 | `scripts/lib.py` | best efforts, route simplifying, privacy trimming, polyline encoding |
 | `scripts/sample_data.py` | fake data for testing |
-| `site/v2.html` | the page itself (main page and poster view) |
+| `site/main.html` | the page itself (main page and poster view) |
 | `config.json` | name, races, map settings |
 | `.github/workflows/nightly.yml` | the twice-daily job |
