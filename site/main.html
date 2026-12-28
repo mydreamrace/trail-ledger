@@ -93,6 +93,26 @@ h2 .seg{margin-left:auto;display:flex;border:1px solid var(--ink)}
 .fc .v{font-family:var(--cond);font-weight:700;font-size:64px;line-height:1.05}
 .fc .n{font-size:15px;color:var(--ink2);line-height:1.5}
 .fc.stale .v{color:#9a9994}
+.races{border-top:4px solid var(--ink)}
+.race{display:grid;grid-template-columns:minmax(0,1.1fr) 190px minmax(0,2fr);gap:0 28px;padding:22px 0;border-bottom:1px solid var(--rule);align-items:center}
+.race:last-child{border-bottom:2px solid var(--ink)}
+.race h3{font-family:var(--cond);font-weight:800;font-size:32px;line-height:1;text-transform:uppercase;margin:0}
+.race .where{font-size:13px;color:var(--muted);margin-top:4px}
+.race .wk{margin-top:10px;font-size:14px;color:var(--ink2)}
+.race .wk span{font-family:var(--cond);font-weight:700;font-size:28px;color:var(--ink);margin-right:4px}
+.verdict{align-self:stretch;display:flex;flex-direction:column;justify-content:center;padding:14px 16px;color:#fff;background:var(--other)}
+.verdict.green{background:var(--go)} .verdict.yellow{background:#d99a00;color:#1c1400} .verdict.red{background:var(--stop)}
+.verdict .vw{font-family:var(--cond);font-weight:800;font-size:34px;line-height:1;text-transform:uppercase}
+.verdict .vp{font-family:var(--cond);font-weight:700;font-size:48px;line-height:1;margin-top:8px}
+.verdict .vs{font-size:13px;line-height:1.3;margin-top:2px;opacity:.92}
+.rbars{display:flex;flex-direction:column;gap:14px}
+.rbar .rt{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;font-size:14px;margin-bottom:5px}
+.rbar .rt b{font-weight:600}
+.track{position:relative;height:14px;background:#ecebe6}
+.track i{position:absolute;left:0;top:0;bottom:0;background:var(--other)}
+.rbar.green .track i{background:var(--go)} .rbar.yellow .track i{background:#d99a00} .rbar.red .track i{background:var(--stop)}
+.track u{position:absolute;top:-4px;bottom:-4px;width:3px;margin-left:-1px;background:var(--ink)}
+@media (max-width:860px){.race{grid-template-columns:1fr;gap:14px}.verdict{flex-direction:row;align-items:baseline;flex-wrap:wrap;gap:4px 12px}.verdict .vp{margin-top:0;font-size:34px}}
 .cal-wrap{overflow-x:auto;padding-bottom:4px}
 .cal{display:grid;grid-template-rows:14px repeat(7,13px);grid-auto-flow:column;grid-auto-columns:13px;gap:3px;min-width:max-content}
 .cal .m{font:600 11px var(--cond);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);white-space:nowrap}
@@ -201,7 +221,7 @@ function render(){
 
   ${d.current_form?`<h2>Current form</h2><div class="cform">${formCols(d.current_form,f,d.power)}</div>`:""}
 
-  ${goals.length?`<h2>Race readiness</h2>${raceTable(goals)}<div class="sub" style="font-size:13px;color:var(--muted);margin-top:8px">Your last 4 weeks against race-day targets, allowing for how far out each race is.</div>`:""}
+  ${goals.length?`<h2>Race readiness</h2>${raceTable(goals)}<div class="sub" style="font-size:13px;color:var(--muted);margin-top:10px">Bars show your last 4 weeks against race-day targets. The black tick is where you should be by now, given how far out the race is.</div>`:""}
 
   <h2>${t.year}, day by day</h2>
   <div class="year"><div class="calcol"><div class="cal-wrap"><div class="cal" id="cal"></div></div>
@@ -275,15 +295,20 @@ function formCols(cf,f,p){
 }
 
 /* ---------- race readiness ---------- */
+const VERDICT={green:["On track","On track for race day"],yellow:["Needs work","Needs more work"],red:["Not ready","Well behind where you should be"]};
 function raceTable(goals){
-  const n=Math.max(...goals.map(g=>(g.readiness||[]).length),1);
-  const w=Math.floor(64/n);
-  const rows=goals.map(g=>{
-    const cells=(g.readiness||[]).map(b=>`<td><span class="st ${b.status}">● ${STATUS[b.status]}</span> ${esc(b.label)}: <span class="num">${fmtU(b.current,b.unit)} of ${fmtU(b.target,b.unit)}</span></td>`);
-    while(cells.length<n) cells.push("<td><br></td>");
+  return `<div class="races">${goals.map(g=>{
     const when=g.date_confirmed?dfmt(g.date,{month:"short",day:"numeric",year:"numeric"}):"≈ "+dfmt(g.date,{month:"long",year:"numeric"});
-    return `<tr><th scope="row" class="s">${esc(g.name)}<div class="where">${[g.where,when].filter(Boolean).map(esc).join(" · ")}</div></th><td class="r bignum num">${Math.floor(g.days/7)}</td>${cells.join("")}</tr>`});
-  return `<div class="tbox"><table class="t wrapcells" style="min-width:820px"><thead><tr><th scope="col" style="width:24%">Race</th><th scope="col" class="r" style="width:${100-24-w*n}%">Weeks out</th>${Array.from({length:n},(_,i)=>`<th scope="col" style="width:${w}%">Measure ${i+1}</th>`).join("")}</tr></thead><tbody>${rows.join("")}</tbody></table></div>`;
+    const v=VERDICT[g.light]||["–","No targets set"], pct=g.score!=null?Math.round(Math.min(g.score,1.2)*100):null;
+    const bars=(g.readiness||[]).map(b=>{
+      const fill=Math.max(1.5,Math.min(100,b.current/b.target*100)), mark=Math.min(100,b.expected/b.target*100);
+      return `<div class="rbar ${b.status}"><div class="rt"><span>${esc(b.label)}</span><span class="num"><b>${fmtU(b.current,b.unit)}</b> of ${fmtU(b.target,b.unit)} · <span class="st ${b.status}">${STATUS[b.status]}</span></span></div>
+        <div class="track" role="img" aria-label="${esc(b.label)}: ${fmtU(b.current,b.unit)} of ${fmtU(b.target,b.unit)}, about ${fmtU(b.expected,b.unit)} expected by now"><i style="width:${fill.toFixed(1)}%"></i><u style="left:${mark.toFixed(1)}%"></u></div></div>`}).join("");
+    return `<article class="race">
+      <div class="rname"><h3>${esc(g.name)}</h3><div class="where">${[g.where,when].filter(Boolean).map(esc).join(" · ")}</div><div class="wk"><span class="num">${Math.floor(g.days/7)}</span> weeks out</div></div>
+      <div class="verdict ${g.light||""}"><div class="vw">${v[0]}</div>${pct!=null?`<div class="vp num">${pct}%</div><div class="vs">of where you should be by now</div>`:`<div class="vs">${v[1]}</div>`}</div>
+      <div class="rbars">${bars||'<div class="where">No readiness targets for this race yet.</div>'}</div>
+    </article>`}).join("")}</div>`;
 }
 
 /* ---------- calendar + year stats ---------- */
