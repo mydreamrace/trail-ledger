@@ -52,6 +52,45 @@ def load_privacy():
     return zones
 
 
+def load_history(acts):
+    """Older activities from a one-time Strava import (history/strava.json, see scripts/strava_import.py).
+
+    Returns (older, extra_efforts): `older` are Strava activities Intervals.icu doesn't have, shaped like
+    cache activities (start is the date at noon, no routes); `extra_efforts` maps an Intervals activity id
+    to the best efforts Strava worked out for the same activity, used where Intervals has none."""
+    p = ROOT / "history" / "strava.json"
+    if not p.exists() or os.environ.get("NO_HISTORY"):
+        return [], {}
+    rows = json.loads(p.read_text())["activities"]
+    by_day = {}
+    for a in acts:
+        by_day.setdefault((a["start"][:10], a["cat"]), []).append(a)
+
+    def match(h):
+        d = dt.date.fromisoformat(h["date"])
+        for off in (0, -1, 1):  # a late-evening activity can land on the next day in UTC
+            for a in by_day.get(((d + dt.timedelta(days=off)).isoformat(), h["cat"]), []):
+                if h["dist_m"] > 200 or a["dist_m"] > 200:
+                    if abs(a["dist_m"] - h["dist_m"]) <= 0.03 * max(a["dist_m"], h["dist_m"]):
+                        return a
+                elif abs(a["moving_s"] - h["moving_s"]) <= 0.1 * max(a["moving_s"], h["moving_s"], 1):
+                    return a
+        return None
+
+    older, extra, used = [], {}, set()
+    for i, h in enumerate(rows):
+        a = match(h)
+        if a is not None and a["id"] not in used:
+            used.add(a["id"])
+            if h.get("efforts"):
+                extra[a["id"]] = h["efforts"]
+            continue
+        older.append({"id": f"strava-{i}", "name": h.get("name") or "", "type": h["type"], "cat": h["cat"],
+                      "start": h["date"] + "T12:00:00", "dist_m": h["dist_m"], "moving_s": h["moving_s"],
+                      "elev_m": h["elev_m"], "efforts": h.get("efforts", {}), "from_strava": True})
+    return older, extra
+
+
 def parse_start(a):
     return dt.datetime.fromisoformat(a["start"].replace("Z", ""))
 
@@ -391,6 +430,9 @@ def main():
 
     year = today.year
     this_year = [a for a in acts if parse_start(a).year == year]
+    # everything ever logged: Intervals plus older Strava-only activities, for records and lifetime totals
+    older, extra_efforts = load_history(acts)
+    history = sorted(acts + older, key=parse_start)
 
     # ---- season totals
     totals = {
@@ -413,11 +455,15 @@ def main():
         for label, target in EFFORTS.items():
             best = None
             for a in pool:
-                t = tracks.get(a["id"], {}).get("efforts", {}).get(label)
-                # Activities cached before a distance was added have no effort for it.
-                # Fall back to the whole run's moving time, scaled to the distance.
-                if not t and a["cat"] == "run" and a["dist_m"] >= target * 0.985 and a["moving_s"]:
-                    t = a["moving_s"] * target / a["dist_m"]
+                if a["cat"] != "run":
+                    continue
+                t = (a.get("efforts") or tracks.get(a["id"], {}).get("efforts", {})).get(label) \
+                    or extra_efforts.get(a["id"], {}).get(label)
+                # Activities cached before a distance was added have no effort for it, and Strava may not
+                # have it either. Then a run of about that distance counts with its whole time, which can
+                # only be slower than the true best (moving time scaled down used to make 100K too fast).
+                if not t and target * 0.985 <= a["dist_m"] <= target * 1.06 and a["moving_s"]:
+                    t = float(a["moving_s"])
                 if t and (best is None or t < best[0]):
                     best = (t, a)
             out.append(pb_entry(label, best[0], best[1], "time") if best else {"label": label, "value": None, "unit": "time"})
@@ -435,7 +481,7 @@ def main():
 
     runs = [a for a in acts if a["cat"] == "run"]
     rides = [a for a in acts if a["cat"] == "ride"]
-    pbs = compute_pbs(acts)
+    pbs = compute_pbs(history)
     pbs_year = compute_pbs(this_year)
     power = compute_power(acts, tracks, today, cfg)
     # flag this-year bests that are also the all-time best
@@ -548,7 +594,7 @@ def main():
             shapes.append({"c": a["cat"], "n": a["name"], "d": a["start"][:10], "km": round(a["dist_m"] / 1000, 1), "p": segs})
 
     by_year = {}
-    for a in acts:
+    for a in history:
         y = by_year.setdefault(a["start"][:4], {})
         c = y.setdefault(a["cat"], {"n": 0, "km": 0.0})
         c["n"] += 1
@@ -557,11 +603,12 @@ def main():
         for c in y.values():
             c["km"] = round(c["km"])
 
-    lifetime = {"km": round(sum(a["dist_m"] for a in acts) / 1000),
-                "elev_m": round(sum(a["elev_m"] for a in acts)),
-                "hours": round(sum(a["moving_s"] for a in acts) / 3600),
-                "count": len(acts),
-                "since": acts[0]["start"][:4] if acts else None}
+    lifetime = {"km": round(sum(a["dist_m"] for a in history) / 1000),
+                "elev_m": round(sum(a["elev_m"] for a in history)),
+                "hours": round(sum(a["moving_s"] for a in history) / 3600),
+                "count": len(history),
+                "since": history[0]["start"][:4] if history else None,
+                "from_strava": len(older)}
 
     # ---- last 5: anything over 5 minutes, newest first, with what each sport's card needs
     recent = []

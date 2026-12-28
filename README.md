@@ -99,3 +99,17 @@ With real data, set `INTERVALS_API_KEY` and `INTERVALS_ATHLETE_ID`, run `python 
 | `site/poster.html` | the framed-screen poster view |
 | `config.json` | name, races, map settings |
 | `.github/workflows/nightly.yml` | the twice-daily job |
+
+
+## Older history from Strava
+
+Intervals.icu only has activities from mid-2020 on. `history/strava.json` holds everything from a Strava
+export (2014 to Oct 2026), made once with:
+
+    python3 -I scripts/strava_import.py ~/Downloads/export_7551336 history/strava.json
+
+It keeps only the date (no time of day, no GPS), sport, distance, time, climbing and best efforts, with
+names only on record-holding activities. The build matches it against Intervals by date, sport and distance,
+and uses the Strava rows Intervals doesn't have for all-time records, lifetime totals and the per-year
+counts. This-year numbers, the map, training load and everything recent still come from Intervals only.
+Re-run the import after a new Strava export to refresh it.
